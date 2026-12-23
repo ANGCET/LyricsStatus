@@ -1,0 +1,11 @@
+# Windows x64, Python 3.13
+pillow==13.0.0
+pypresence==4.6.2
+pystray==0.19.5
+requests==2.34.2
+winrt-runtime==4.2.1
+winrt-Windows.Foundation==4!10.0.28000.3231
+winrt-Windows.Foundation.Collections==4!10.0.28000.3231
+winrt-Windows.Media.Control==4!10.0.28000.3231
+winrt-Windows.Storage.Streams==4!10.0.28000.3231
+pyinstaller==6.22.3
