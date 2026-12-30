@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+
+- Slide between views with animated navigation and keyboard shortcuts.
+- Scroll and highlight timed lyrics. Fade to a new song or a distant line after seeking.
+- Refresh the album panel and preview optional Discord buttons before sharing.
+
 ## 1.1.1
 
 - Start with an empty Discord Application ID. The first button links to this repository and the second is blank. Existing profiles retain their settings.

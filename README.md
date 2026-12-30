@@ -2,22 +2,26 @@
 
 Show the current song, synced lyrics and cover art in Discord Rich Presence while listening on Windows. Lyrics Status reads the Windows media session, so the player must expose track details and playback position.
 
-**Windows x64 · Vietnamese and English interface · English installer · Version 1.1.1**
+**Windows x64 · Vietnamese and English interface · [Version 1.2.0](https://github.com/ANGCET/LyricsStatus/releases/tag/v1.2.0)**
 
 ## Choose a download
 
-Download [Lyrics Status v1.1.1](https://github.com/ANGCET/LyricsStatus/releases/tag/v1.1.1) from GitHub Releases. Neither Windows package requires Python.
+Both downloads include the same standalone app. No installation or Python is required. Quit any earlier version from the system tray first.
 
 | Download | Use it when |
 | --- | --- |
-| `LyricsStatus-Setup-1.1.1.exe` | You want a Start menu shortcut, an optional desktop shortcut and a Windows uninstaller. |
-| `LyricsStatus-Portable-1.1.1-win-x64.zip` | You prefer to extract the folder and run `LyricsStatus.exe` directly. Keep it in a stable location if you enable startup. |
+| [Portable ZIP](https://github.com/ANGCET/LyricsStatus/releases/download/v1.2.0/LyricsStatus-Portable-1.2.0-win-x64.zip) | You want the app, instructions and license files together. Extract the ZIP and run `LyricsStatus.exe`. |
+| [LyricsStatus.exe](https://github.com/ANGCET/LyricsStatus/releases/download/v1.2.0/LyricsStatus.exe) | You just need the executable. Save it in a permanent folder before enabling startup. |
 
-The binaries are unsigned. Compare the SHA-256 value with the matching entry in `SHA256SUMS.txt`. In PowerShell, run the following in the download folder, substituting the ZIP name if needed.
+The executable is unsigned. Compare the SHA-256 value with the matching entry in [SHA256SUMS.txt](https://github.com/ANGCET/LyricsStatus/releases/download/v1.2.0/SHA256SUMS.txt). In PowerShell, run the following in the download folder, substituting the ZIP name if needed.
 
 ```powershell
-Get-FileHash .\LyricsStatus-Setup-1.1.1.exe -Algorithm SHA256
+Get-FileHash .\LyricsStatus.exe -Algorithm SHA256
 ```
+
+## Moving between views
+
+Click a tab or press Ctrl+Tab and Ctrl+Shift+Tab to move between views. The album panel picks up colors from the cover. Timed lyrics roll into the center, with the previous and next lines shown in the background. The animated bars indicate playback and are not audio level meters. These effects run locally and do not change the Discord update interval.
 
 ## Interface language
 
@@ -63,7 +67,7 @@ Upgrading from an earlier build? Saved settings take precedence. Replace any old
 
 ## Update or remove
 
-Quit via **Thoát hẳn** before replacing the portable EXE or running a newer installer. For an installed copy, use Windows Settings → Apps → Installed apps → Lyrics Status. For portable use, disable startup before removing the folder. Settings are retained. If you move the EXE or switch editions, toggle startup off and on again to refresh its path.
+Quit via **Thoát hẳn** before replacing the portable EXE. If you previously used the installer, disable startup in the old version before switching to the portable app. You can remove the installed copy in Windows Settings → Apps → Installed apps → Lyrics Status. Settings are retained. Enable startup again from the new location if needed. To remove a portable copy, disable startup and quit before deleting its folder.
 
 ## Build and test
 
@@ -76,6 +80,7 @@ python -m pip install -r requirements.txt
 python -X utf8 test_phase1.py
 python -X utf8 test_phase2_ui.py
 python -X utf8 test_language.py
+python -X utf8 test_motion.py
 python lyrics_app.py
 ```
 

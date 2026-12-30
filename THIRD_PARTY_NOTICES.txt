@@ -1,4 +1,4 @@
-Lyrics Status 1.1.1 | Third-party notices
+Lyrics Status 1.2.0 | Third-party notices
 
 These notices apply to the listed components. They do not license Lyrics Status itself.
 

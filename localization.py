@@ -4,6 +4,10 @@ LANGUAGES = {"vi": "Tiếng Việt", "en": "English"}
 _language = "vi"
 
 _EN = {
+    "Kết nối và hiển thị": "Connection & display",
+    "Liên kết trên Discord": "Discord links",
+    "Để trống tên và URL để ẩn nút.": "Clear both the label and URL to hide a button.",
+    "Xem trước": "Preview",
     "Đang phát": "Now playing",
     "Cài đặt": "Settings",
     "Nút Discord": "Discord buttons",

@@ -4,6 +4,8 @@ Có giao diện, khay hệ thống và tự chạy cùng Windows. Đóng gói th
 """
 import asyncio
 from release import VERSION
+from motion_ui import (BG, WHITE, MUTED, MINT, LILAC, PANEL,
+                       SlideTabs, LyricRoll, TrackCard, configure_theme)
 from localization import LANGUAGES, set_language, tr
 import bisect
 import ctypes
@@ -16,6 +18,7 @@ import sys
 import threading
 import unicodedata
 import time
+import webbrowser
 from datetime import datetime, timezone
 from difflib import SequenceMatcher
 import tkinter as tk
@@ -562,7 +565,7 @@ class Worker(threading.Thread):
                 before, after = neighbours(lines, i) if times else ("", "")
                 st.update(playing=True, title=title, artist=artist, line=line, cover=cover,
                           before=before, after=after, position=pos, duration=duration,
-                          searching=searching)
+                          searching=searching, line_id=i if times else None)
 
                 track = (key, cover)
                 start = int(time.time() - pos)
@@ -648,11 +651,10 @@ class App:
         self.worker = None
         self.shown_cover = None
         self.images = queue.SimpleQueue()
-        self.photo = None
 
         self.root = tk.Tk()
         self.root.title(f"Lyrics Status {VERSION}")
-        self.root.geometry(f"560x{min(680, self.root.winfo_screenheight()-95)}")
+        self.root.geometry(f"624x{min(742, self.root.winfo_screenheight()-95)}")
         self.root.minsize(480, 535)
         self.icon = ImageTk.PhotoImage(make_icon().resize((64, 64)))
         self.root.iconphoto(True, self.icon)
@@ -660,7 +662,14 @@ class App:
         self.build_ui()
         self.update_language()
         self.make_tray()
-        self.root.after(300, self.refresh)
+        # Use the native dark title bar on supported versions of Windows.
+        try:
+            hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id())
+            enabled = ctypes.c_int(1)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(enabled), 4)
+        except (AttributeError, OSError):
+            pass
+        self.root.after(150 if self.root.winfo_viewable() else 500, self.refresh)
 
         if not self.cid_var.get().strip():
             self.book.select(1)
@@ -695,92 +704,61 @@ class App:
         self.display_picker.configure(values=[tr(x) for x in self.DISPLAY_LABELS.values()])
         self.display_picker.current(max(0, selected))
         self.render_state()
+        self.preview_buttons()
         if getattr(self, "tray", None):
             self.tray.update_menu()
 
     def build_ui(self):
         r = self.root
-        bg, panel, field = "#10111b", "#1b1d2d", "#292c40"
-        white, muted, mint = "#f6f5ff", "#b2b5ce", "#80f6db"
-        r.configure(bg=bg)
-        style = ttk.Style(r)
-        style.theme_use("clam")
-        style.configure(".", background=bg, foreground=white, font=("Segoe UI", -14),
-                        bordercolor=bg, lightcolor=bg, darkcolor=bg, arrowcolor=white,
-                        fieldbackground=field, troughcolor=field, insertcolor=white)
-        for widget in ("TEntry", "TSpinbox", "TCombobox"):
-            style.configure(widget, padding=6, background=field)
-            style.map(widget, fieldbackground=[("readonly", field)],
-                      foreground=[("readonly", white)], background=[("active", field)])
-        r.option_add("*TCombobox*Listbox.background", field)
-        r.option_add("*TCombobox*Listbox.foreground", white)
-        style.configure("TButton", padding=(15, 8), background=field, borderwidth=0)
-        style.map("TButton", background=[("active", "#393d56")])
-        style.configure("Start.TButton", background="#7446df", font=("Segoe UI", -15, "bold"))
-        style.map("Start.TButton", background=[("active", "#895df5")])
-        style.map("TCheckbutton", background=[("active", bg)])
-        style.configure("TNotebook", borderwidth=0, tabmargins=0)
-        style.configure("TNotebook.Tab", padding=(13, 8), background=bg, foreground=muted)
-        style.map("TNotebook.Tab", background=[("selected", field)], foreground=[("selected", mint)])
-        style.configure("Horizontal.TProgressbar", background=mint, borderwidth=0,
-                        lightcolor=mint, darkcolor=mint, thickness=5)
-        style.configure("TLabelframe.Label", foreground=mint, font=("Segoe UI", -16, "bold"))
-        pad = {"padx": 12, "pady": 14}
+        configure_theme(r)
+        pad = {"padx": 6, "pady": (0, 4)}
         head = ttk.Frame(r)
-        head.pack(fill="x", padx=22, pady=(18, 12))
-        self.logo = ImageTk.PhotoImage(make_icon().resize((36, 36)))
+        head.pack(fill="x", padx=23, pady=(16,14))
+        self.logo = ImageTk.PhotoImage(make_icon().resize((38, 38), Image.Resampling.LANCZOS))
         ttk.Label(head, image=self.logo).pack(side="left")
-        ttk.Label(head, text="Lyrics Status", font=("Segoe UI", -22, "bold")).pack(side="left", padx=10)
-        self.caption(ttk.Button(head, command=self.quit), "Thoát hẳn").pack(side="right")
-        row = ttk.Frame(r)
-        row.pack(side="bottom", fill="x", padx=22, pady=16)
-        self.btn = ttk.Button(row, text="Bắt đầu", style="Start.TButton", command=self.toggle)
-        self.btn.pack(side="right")
-        self.status_var = tk.StringVar(value="Chưa chạy")
-        ttk.Label(row, textvariable=self.status_var, foreground=muted, wraplength=310).pack(side="left")
-        book = self.book = ttk.Notebook(r)
-        book.pack(fill="both", expand=True, padx=18)
-        player, settings, buttons, logs = [ttk.Frame(book) for _ in range(4)]
-        self.tab_names = ("Đang phát", "Cài đặt", "Nút Discord", "Nhật ký")
-        for page, name in zip((player, settings, buttons, logs), self.tab_names):
-            book.add(page, text=name)
+        ttk.Label(head, text="Lyrics Status", font=("Segoe UI Semibold", -22)).pack(side="left", padx=10)
+        self.caption(ttk.Button(head, command=self.quit, cursor="hand2", width=10), "Thoát hẳn").pack(side="right")
 
-        card = tk.Frame(player, bg=panel, padx=18, pady=16)
-        card.pack(fill="x", pady=(14, 0))
-        self.cover_lbl = tk.Label(card, bg=panel, bd=0)
-        self.cover_lbl.grid(row=0, column=0, rowspan=2, padx=(0, 16))
-        self.set_cover(make_icon().resize((96, 96)))
-        card.columnconfigure(1, weight=1)
-        self.title_var = tk.StringVar(value="Chưa có nhạc đang phát")
-        self.artist_var = tk.StringVar()
-        for n, var in enumerate((self.title_var, self.artist_var)):
-            label = tk.Label(card, textvariable=var, bg=panel, fg=muted if n else white,
-                             font=("Segoe UI", -15 if n else -21, "normal" if n else "bold"),
-                             anchor="w", justify="left")
-            label.grid(row=n, column=1, sticky="nw" if n else "sw")
-            card.bind("<Configure>", lambda e, w=label: w.configure(wraplength=max(225, e.width-160)), add="+")
-        self.progress = ttk.Progressbar(player, maximum=100)
-        self.progress.pack(fill="x", pady=(16, 4), padx=4)
-        stamps = ttk.Frame(player)
-        stamps.pack(fill="x", padx=4)
-        self.elapsed, self.total = tk.StringVar(value="0:00"), tk.StringVar(value="–:––")
-        for side, var in (("left", self.elapsed), ("right", self.total)):
-            ttk.Label(stamps, textvariable=var, foreground=muted, font=("Consolas", -13)).pack(side=side)
-        lyrics = ttk.Frame(player)
-        lyrics.pack(expand=True, fill="both")
-        lyrics.columnconfigure(0, weight=1)
+        row = ttk.Frame(r)
+        row.pack(side="bottom", fill="x", padx=24, pady=(12,17))
+        tk.Frame(r, bg="#2b293c", height=1).pack(side="bottom", fill="x", padx=24)
+        self.btn = ttk.Button(row, text=tr("Bắt đầu"), style="Start.TButton",
+                              command=self.toggle, cursor="hand2")
+        self.btn.pack(side="right")
+        self.dot = tk.Canvas(row, width=18, height=20, highlightthickness=0, bg=BG)
+        self.dot.pack(side="left", padx=(0,7))
+        self.signal = self.dot.create_oval(4,6,13,15,fill=MUTED,outline="")
+        self.status_var = tk.StringVar()
+        ttk.Label(row, textvariable=self.status_var, foreground=MUTED, wraplength=285).pack(side="left")
+
+        self.tab_names = ("Đang phát", "Cài đặt", "Nút Discord", "Nhật ký")
+        self.book = SlideTabs(r, self.tab_names)
+        self.book.pack(fill="both", expand=True, padx=24, pady=(0,9))
+        player, settings, buttons, logs = self.book.pages
+        self.card = TrackCard(player, make_icon())
+        self.card.pack(fill="x")
+        self.title_var, self.artist_var = tk.StringVar(), tk.StringVar()
+        self.elapsed, self.total = tk.StringVar(), tk.StringVar()
         self.previous, self.line_var, self.following = [tk.StringVar() for _ in range(3)]
-        for i, var in enumerate((self.previous, self.line_var, self.following)):
-            lyrics.rowconfigure(i, weight=1)
-            label = ttk.Label(lyrics, textvariable=var, justify="center", anchor="center",
-                              foreground=mint if i == 1 else muted,
-                              font=("Segoe UI", -23 if i == 1 else -16, "bold" if i == 1 else "normal"))
-            label.grid(row=i, column=0, sticky=("s", "", "n")[i], pady=6)
-            lyrics.bind("<Configure>", lambda e, w=label: w.configure(wraplength=max(300, e.width-26)), add="+")
-        box = self.caption(ttk.LabelFrame(settings), "Cài đặt")
+        self.lyrics = LyricRoll(player)
+        self.lyrics.pack(expand=True,fill="both")
+        player.bind("<Configure>", lambda ev: self.card.configure(height=min(202,max(152,int(ev.height*.45)))))
+        muted, white, panel = MUTED, WHITE, PANEL
+        top = ttk.Frame(settings)
+        top.pack(fill="x", padx=7, pady=(0,6))
+        self.caption(ttk.Label(top, font=("Segoe UI Semibold",-20)), "Kết nối và hiển thị").pack(side="left")
+        portal = ttk.Label(top, text="Discord Developer Portal  ↗", foreground=LILAC, cursor="hand2")
+        portal.pack(side="right")
+        portal.bind("<Button-1>", lambda _: webbrowser.open("https://discord.com/developers/applications"))
+        box = ttk.Frame(settings)
         box.pack(fill="x", **pad)
         box.columnconfigure(1, weight=1)
-        ttk.Label(box, text="Ngôn ngữ / Language").grid(row=0, column=0, sticky="w", padx=8, pady=5)
+
+        def space_fields(event):
+            spacing = min(23, max(0, (event.height-308)//6))
+            box.rowconfigure(tuple(range(6)), pad=spacing)
+        settings.bind("<Configure>", space_fields)
+        ttk.Label(box, text="Ngôn ngữ / Language").grid(row=0, column=0, sticky="w", padx=8, pady=3)
         self.language_picker = ttk.Combobox(box, state="readonly", values=list(LANGUAGES.values()))
         self.language_picker.set(LANGUAGES[self.cfg["language"]])
         self.language_picker.grid(row=0, column=1, sticky="ew", padx=8)
@@ -809,9 +787,12 @@ class App:
                      "Tự chạy khi mở máy (chạy ngầm ở khay hệ thống)").grid(row=6, column=0, columnspan=2, sticky="w", padx=8, pady=3)
         self.caption(ttk.Label(box, foreground=muted), "Bấm Bắt đầu lại để áp dụng các cài đặt khác.").grid(row=7, column=0, columnspan=2, sticky="w", padx=8, pady=(0, 6))
 
-        bf = self.caption(ttk.LabelFrame(buttons), "Nút trên Discord (tối đa 2, để trống nếu không dùng)")
+        self.caption(ttk.Label(buttons, font=("Segoe UI Semibold",-20)), "Liên kết trên Discord").pack(anchor="w",padx=7)
+        self.caption(ttk.Label(buttons, foreground=MUTED), "Để trống tên và URL để ẩn nút.").pack(anchor="w",padx=7,pady=(5,10))
+        bf = ttk.Frame(buttons)
         bf.pack(fill="x", **pad)
         bf.columnconfigure(1, weight=1)
+        bf.rowconfigure((0, 1, 2, 3), pad=8)
         self.btn_vars = []
         saved = list(self.cfg.get("buttons") or []) + [{}, {}]
         for i in range(2):
@@ -823,6 +804,13 @@ class App:
             self.caption(ttk.Label(bf), "Link (URL):").grid(row=i * 2 + 1, column=0, sticky="w", padx=8, pady=(0, 4))
             ttk.Entry(bf, textvariable=url).grid(row=i * 2 + 1, column=1, sticky="ew", padx=8, pady=(0, 4))
 
+        self.preview = tk.Canvas(buttons, height=67, highlightthickness=0, bg=BG)
+        self.preview.pack(fill="x", padx=10, expand=True)
+        self.preview.bind("<Configure>", self.preview_buttons)
+        for label, url in self.btn_vars:
+            label.trace_add("write", self.preview_buttons)
+            url.trace_add("write", self.preview_buttons)
+
         lf = self.caption(ttk.LabelFrame(logs), "Nhật ký")
         lf.pack(fill="both", expand=True, **pad)
         self.log = tk.Text(lf, bg=panel, fg=white, bd=0, padx=10, pady=10, height=8, state="disabled", wrap="word", font=("Consolas", 9))
@@ -831,9 +819,24 @@ class App:
         sb.pack(side="right", fill="y")
         self.log.pack(side="left", fill="both", expand=True)
 
+    def preview_buttons(self, *args):
+        canvas = self.preview
+        canvas.delete("all")
+        valid = [name.get().strip() for name, url in self.btn_vars
+                 if name.get().strip() and url.get().strip()]
+        if valid:
+            width = canvas.winfo_width()
+            canvas.create_text(0,10,anchor="w",text=tr("Xem trước"),fill=MUTED,font=("Segoe UI",-13))
+            step = (width+10)/len(valid)
+            for i, label in enumerate(valid):
+                left = round(i*step)
+                canvas.create_rectangle(left,28,left+step-10,66,fill="#37374b",outline="")
+                text = label if len(label)<=18 else label[:17]+"…"
+                canvas.create_text(left+step/2-15,46,text=text,fill=WHITE,font=("Segoe UI Semibold",-14))
+                canvas.create_text(left+step-31,46,text="↗",fill=WHITE,font=("Segoe UI",-15))
+
     def set_cover(self, img):
-        self.photo = ImageTk.PhotoImage(img)
-        self.cover_lbl.config(image=self.photo)
+        self.card.set_cover(img)
 
     # ---- khay hệ thống ----
     def make_tray(self):
@@ -892,6 +895,8 @@ class App:
                 return
         self.worker = Worker(self.cfg, self.state)
         self.worker.start()
+        self.render_state()
+        self.book.select(0)
 
     def stop(self):
         if self.is_running():
@@ -921,7 +926,7 @@ class App:
     def load_cover(self, url):
         try:
             data = requests.get(url, timeout=(3, 5)).content
-            img = Image.open(io.BytesIO(data)).convert("RGB").resize((96, 96))
+            img = Image.open(io.BytesIO(data)).convert("RGB").resize((240, 240), Image.Resampling.LANCZOS)
             self.images.put((url, img))
         except Exception:
             pass
@@ -934,7 +939,7 @@ class App:
         pos = max(0, st.get("position", 0)) if playing else 0
         if duration:
             pos = min(pos, duration)
-        self.progress["value"] = 100 * pos / duration if duration else 0
+        percent = 100 * pos / duration if duration else 0
         self.elapsed.set(clock_label(pos))
         self.total.set(clock_label(duration) if duration else "–:––")
         self.previous.set(st.get("before", "") if playing else "")
@@ -951,14 +956,23 @@ class App:
         cover = st.get("cover")
         if cover != self.shown_cover:
             self.shown_cover = cover
-            self.set_cover(make_icon().resize((96, 96)))
+            self.set_cover(None)
             if cover:
                 threading.Thread(target=self.load_cover, args=(cover,), daemon=True).start()
         while not self.images.empty():
             url, img = self.images.get_nowait()
             if url == cover:
                 self.set_cover(img)
-        self.btn.config(text=tr("Dừng" if self.is_running() else "Bắt đầu"))
+        self.card.update_song(self.title_var.get(), self.artist_var.get(), playing,
+                              percent, self.elapsed.get(), self.total.get())
+        self.lyrics.update_lines((self.previous.get(), self.line_var.get(), self.following.get()),
+                                 (st["artist"], st["title"]) if playing else None,
+                                 st.get("line_id") if playing else None)
+        running = self.is_running()
+        action = tr("Dừng" if running else "Bắt đầu")
+        if self.btn["text"] != action:
+            self.btn.config(text=action, style="Stop.TButton" if running else "Start.TButton")
+        self.dot.itemconfigure(self.signal, fill=MINT if playing else LILAC if running else MUTED)
 
     def refresh(self):
         self.render_state()
@@ -975,7 +989,7 @@ class App:
         except queue.Empty:
             pass
 
-        self.root.after(300, self.refresh)
+        self.root.after(150 if self.root.winfo_viewable() and self.is_running() else 450, self.refresh)
 
     def run(self):
         self.root.mainloop()
